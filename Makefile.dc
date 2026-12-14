@@ -1,0 +1,88 @@
+# Echelon trainer menu (Wayne Kerr, 2001) - Dreamcast rebuild (KallistiOS)
+#
+# From the repository root, in a KOS shell (DreamSDK):
+#
+#   make -f Makefile.dc          -> wktrainer.elf and wktrainer.bin (plain, unscrambled
+#                                   binary for 0x8c010000)
+#   make -f Makefile.dc cdi      -> wktrainer.cdi: selfboot disc image of cd_root/
+#                                   (makedisc, from DreamSDK)
+#   make -f Makefile.dc run      -> send to a Dreamcast through dc-tool ($KOS_LOADER)
+#   make -f Makefile.dc host     -> host_render: the effect on a PC (see tools/)
+#   make -f Makefile.dc clean
+#
+# The music driver (dxm, ARM7 code for the AICA) is built with the ARM
+# toolchain of KOS. data/*.tex and src/tables.c come from
+# tools/make_assets.py, assets/happy.dxm from dxm/loader.c (see README.md);
+# they are committed, so neither Python nor the converter is needed here.
+
+TARGET = wktrainer.elf
+OBJS   = src/main.o src/trainer.o src/tables.o src/gfx_pvr.o src/music.o src/blobs.o
+
+# Selfboot disc: only IP.BIN is versioned, the boot file is a copy of wktrainer.bin.
+BOOTSTRAP = cd_root/IP.BIN
+BOOTFILE  = cd_root/00WKTRN.BIN
+MAKEDISC ?= makedisc
+
+KOS_CFLAGS += -O2 -fsingle-precision-constant -Isrc
+
+# ARM toolchain (KOS' environ sets DC_ARM_BASE / DC_ARM_PREFIX).
+DC_ARM_BASE   ?= /opt/toolchains/dc/arm-eabi
+DC_ARM_PREFIX ?= arm-eabi
+ARM_CC        ?= $(DC_ARM_BASE)/bin/$(DC_ARM_PREFIX)-gcc
+ARM_OBJCOPY   ?= $(DC_ARM_BASE)/bin/$(DC_ARM_PREFIX)-objcopy
+# The AICA's ARM7DI is ARMv3: no Thumb, no halfword loads, no BX.
+ARM_CPU       ?= arm7di
+ARM_CFLAGS     = -mcpu=$(ARM_CPU) -marm -mno-thumb-interwork -O2 -ffreestanding \
+                 -fno-builtin -fno-strict-aliasing -nostdlib -nostartfiles \
+                 -Wa,--fix-v4bx -Wl,--fix-v4bx
+DXM_SRCS       = dxm/crt0.s dxm/main.c dxm/player.c dxm/aica.c
+
+all: rm-elf $(TARGET) wktrainer.bin
+
+include $(KOS_BASE)/Makefile.rules
+
+dxm/player.elf: $(DXM_SRCS) dxm/arm.x dxm/dxm.h dxm/aica.h dxm/types.h
+	$(ARM_CC) $(ARM_CFLAGS) -Wl,-T,dxm/arm.x -o $@ $(DXM_SRCS) -lgcc
+
+dxm/player.bin: dxm/player.elf
+	$(ARM_OBJCOPY) -O binary $< $@
+
+src/blobs.o: src/blobs.s dxm/player.bin data/menu_font.tex data/font.tex assets/happy.dxm
+	$(KOS_AS) $(KOS_AFLAGS) -I . -o $@ $<
+
+src/trainer.o src/tables.o src/gfx_pvr.o: src/tables.h src/trainer.h
+src/main.o src/gfx_pvr.o: src/gfx_pvr.h
+src/main.o src/music.o: src/music.h
+
+clean: rm-elf
+	-rm -f $(OBJS) dxm/player.elf dxm/player.bin wktrainer.bin $(BOOTFILE) wktrainer.cdi \
+	       host_render host_render.exe
+
+rm-elf:
+	-rm -f $(TARGET)
+
+$(TARGET): $(OBJS)
+	kos-cc -o $(TARGET) $(OBJS) -lm
+
+wktrainer.bin: $(TARGET)
+	$(KOS_OBJCOPY) -R .stack -O binary $(TARGET) $@
+
+# The bootstrap (cd_root/IP.BIN) loads the boot file as is: it must NOT be scrambled.
+# It reads the size of the boot file from a 32-bit little-endian word at 0x639c
+# (25500), patched here on each disc build.
+cdi: wktrainer.bin
+	cp wktrainer.bin $(BOOTFILE)
+	size=$$(wc -c < $(BOOTFILE)) && \
+	printf "$$(printf '\\%03o\\%03o\\%03o\\%03o' $$((size & 255)) $$((size >> 8 & 255)) \
+	    $$((size >> 16 & 255)) $$((size >> 24 & 255)))" | \
+	dd of=$(BOOTSTRAP) bs=1 seek=25500 conv=notrunc
+	$(MAKEDISC) wktrainer.cdi cd_root $(BOOTSTRAP)
+	@test wktrainer.cdi -nt $(BOOTFILE) || { echo "wktrainer.cdi was not written"; exit 1; }
+
+run: $(TARGET)
+	$(KOS_LOADER) $(TARGET)
+
+host: tools/host_render.c src/trainer.c src/tables.c
+	cc -O2 -Isrc -o host_render tools/host_render.c src/trainer.c src/tables.c -lm
+
+.PHONY: all clean rm-elf cdi run host
