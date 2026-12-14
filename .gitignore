@@ -1,0 +1,23 @@
+# Build outputs
+*.o
+*.elf
+wktrainer.bin
+dxm/player.bin
+
+# Host tools (see README.md) and their outputs
+host_render
+host_render.exe
+dxm_loader
+dxm_loader.exe
+*.ppm
+*.wav
+nm.txt
+
+# Python
+__pycache__/
+
+# Selfboot disc: only IP.BIN is versioned, the rest is generated or copied
+.package/
+*.cdi
+cd_root/00*.BIN
+cd_root/LICENSE*
