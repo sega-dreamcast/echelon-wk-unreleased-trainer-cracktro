@@ -166,6 +166,9 @@ incorrectly"). Fixes, all marked `DreamAgain fix` in the sources:
 7. **Volume** (`aica.c`): linear XM volumes are converted to the AICA's
    logarithmic attenuation (fades no longer end abruptly).
 8. **Volume column panning** (`player.c`): `<< 8` on a byte, always 0.
+9. **Set finetune, E5x** (`player.c`): `<< 8` on a byte, always 0. Now the FT2
+   value (-128 to 112). dxm still does not use it when it computes the pitch, so
+   this changes nothing to the sound.
 
 dxm's own SH-4 side (`control.c`) is replaced by `src/music.c`.
 

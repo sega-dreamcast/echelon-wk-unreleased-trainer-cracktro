@@ -32,9 +32,11 @@ ARM_CC        ?= $(DC_ARM_BASE)/bin/$(DC_ARM_PREFIX)-gcc
 ARM_OBJCOPY   ?= $(DC_ARM_BASE)/bin/$(DC_ARM_PREFIX)-objcopy
 # The AICA's ARM7DI is ARMv3: no Thumb, no halfword loads, no BX.
 ARM_CPU       ?= arm7di
+# Code and data share one segment: the driver is loaded as a raw binary, so the
+# linker's warning about its permissions (RWX) means nothing here.
 ARM_CFLAGS     = -mcpu=$(ARM_CPU) -marm -mno-thumb-interwork -O2 -ffreestanding \
                  -fno-builtin -fno-strict-aliasing -nostdlib -nostartfiles \
-                 -Wa,--fix-v4bx -Wl,--fix-v4bx
+                 -Wa,--fix-v4bx -Wl,--fix-v4bx -Wl,--no-warn-rwx-segments
 DXM_SRCS       = dxm/crt0.s dxm/main.c dxm/player.c dxm/aica.c
 
 all: rm-elf $(TARGET) wktrainer.bin

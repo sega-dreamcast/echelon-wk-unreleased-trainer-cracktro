@@ -676,7 +676,9 @@ process_row_fx(ch, eff, param)
 					   considered in main routine when
 					   converting. now it is just skipped
 					   over :( */
-					xm_info->cfin[ch] = (param & 0x0f)<<8;
+					/* DreamAgain fix: was <<8 (always 0); the FT2
+					   value is -128..112, as sample->finetune */
+					xm_info->cfin[ch] = (sint8)((param & 0x0f) * 16 - 128);
 					break;
 
 				case 0x60:
